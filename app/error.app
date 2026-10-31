@@ -39,10 +39,10 @@ errors[21] = "the video blit requested a source region larger than the sprite sh
 errors[22] = "the interpreter popped an empty stack while unwinding a call and the return address pointed into a freed stripe region"
 errors[23] = "the display drew text where the background color matched the foreground and the result became invisible inside the popup box"
 
-str buffer[128]
+str buffer[128] # length is a flag
 
 var rng = 0
-var log_pointer = 0 # increase each dismiss
+var log_pointer = memory.peek(11292$) # points to line start # increase each dismiss
 
 ### Utilities ###
 
@@ -57,6 +57,34 @@ func log_read(destination, pointer)
   cursor = (cursor + 1$) && 1023$
   count = count + 1$
  str.len(destination, count << 16)
+
+### Step ###
+
+func log_check()
+ var head = memory.peek(11284$)
+ var distance = (head - log_pointer) % 1024
+ if !str.len(buffer) & distance & distance < 1023
+  log_read(buffer, log_pointer)
+
+func step()
+ rng = rng * 25173 + 13849
+
+ log_check()
+
+ # simulate emit error
+ if button(5) == 1
+  var random_index = rng % str.cap(errors)
+  log.output(errors[random_index])
+
+ # dismiss
+ # TODO: prevent passthroguh
+ if button(4) == -1 & str.len(buffer)
+  log_pointer = (log_pointer + str.len(buffer) + 1) && 1023
+  str.len(buffer, 0)
+
+### Draw ###
+
+# draw seems not cleanly earsing because its still hasnt implemented as service yet so it run on process 0 below the input bar
 
 # draw text with word wrap
 func text_wrap(x, y, string, fg, bg:0, wrap:0)
@@ -82,60 +110,49 @@ func text_wrap(x, y, string, fg, bg:0, wrap:0)
  str.sub(line, string, line_start, str.len(string) - line_start)
  text(x, y, line, fg, bg)
 
-### Initialize ###
+func draw_popup()
+ con CENTER_X = DISPLAY_WIDTH / 2
 
-func init()
-log.output("")
- log.output(errors[23])
- log_pointer = memory.peek(11292$)
- log_read(buffer, log_pointer)
+ var wrap_width = (DISPLAY_WIDTH / 4) - 2
+ var line_total = ((str.len(buffer) + wrap_width - 1) / wrap_width) && -1
+ var popup_height = (POPUP_BORDER * 2) + 8 + (POPUP_GAP * 2) + BUTTON_HEIGHT + (line_total * 8)
+ var popup_y = (DISPLAY_HEIGHT - popup_height) / 2
+ var button_y = popup_y + popup_height - POPUP_BORDER - BUTTON_HEIGHT
 
-### Step ###
+ # enable black
+ alpha(0, 1)
 
-func step()
- rng = rng * 25173 + 13849
- # see(rng)
+ # popup
+ rect(0, popup_y, DISPLAY_WIDTH, popup_height, 2)
+ text(CENTER_X - 10, popup_y + POPUP_BORDER, "ERROR", 0, 2)
 
- if button(5) == 1
-  var random_index = rng % str.cap(errors)
-  see(random_index)
-  log.output(errors[random_index])
+ # text
+ text_wrap(POPUP_BORDER, popup_y + POPUP_BORDER + 8 + POPUP_GAP, buffer, 0, 2, wrap_width)
+ # text goes here and take this much space
+ # rect(POPUP_BORDER, popup_y + POPUP_BORDER + 8 + POPUP_GAP, wrap_width * 4, line_total * 8, 0, 0)
 
- # dismiss
- if button(4) == -1
-  log_pointer = (log_pointer + str.len(buffer) + 1) && 1023
-  if log_pointer != memory.peek(11284$)
-   log_read(buffer, log_pointer)
+ # use other color for alpha
+ alpha(10, 0)
 
+ # button
+ # prefer alternative method for dismiss
+ var is_pressed = button(4) > 0
+ rect(CENTER_X - (BUTTON_WIDTH / 2), button_y, BUTTON_WIDTH, BUTTON_HEIGHT, 0, is_pressed)
+ text(CENTER_X - 4, button_y, "OK", 2 * is_pressed, 10)
 
-### Draw ###
-
-# draw seems not cleanly earsing because its still hasnt implemented as service yet so it run on process 0 below the input bar
+# FIXME: text() draw the escape too
+var spin = 0
+func draw_spinner()
+ spin = (spin + 1) % 30
+ var count = 0
+  while count <= spin
+   text(0 + (count * 4), 0, ">", 7)
+   count = count + 1
 
 func draw()
  clear(5)
+ draw_spinner()
 
- if log_pointer != memory.peek(11284$)
-  con CENTER_X = DISPLAY_WIDTH / 2
-
-  var wrap_width = (DISPLAY_WIDTH / 4) - 2
-  var line_total = ((str.len(buffer) + wrap_width - 1) / wrap_width) && -1
-  var popup_height = 12 * 8 # (POPUP_BORDER * 2) + 8 + (POPUP_GAP * 2) + BUTTON_HEIGHT + (line_total * 8)
-  var popup_y = (DISPLAY_HEIGHT - popup_height) / 2
-  var button_y = popup_y + popup_height - POPUP_BORDER - BUTTON_HEIGHT
-
-  # enable black
-  alpha(0, 1)
-
-  rect(0, popup_y, DISPLAY_WIDTH, popup_height, 2)
-  text(CENTER_X - 10, popup_y + POPUP_BORDER, "ERROR", 0, 2)
-
-  text_wrap(POPUP_BORDER, popup_y + POPUP_BORDER + 8 + POPUP_GAP, buffer, 0, 2, wrap_width)
-  # text goes here and take this much space
-  rect(POPUP_BORDER, popup_y + POPUP_BORDER + 8 + POPUP_GAP, wrap_width * 4, line_total * 8, 0, 0)
-
-  # use other color for alpha
-  alpha(10, 0)
-  var is_pressed = button(4) > 0
-  rect(CENTER_X - (BUTTON_WIDTH / 2), button_y, BUTTON_WIDTH, BUTTON_HEIGHT, 0, is_pressed)
-  text(CENTER_X - 4, button_y, "OK", 2 * is_pressed, 10)
+ # show popup
+ if str.len(buffer)
+  draw_popup()
