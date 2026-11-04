@@ -11,8 +11,8 @@ var count = 0
 var select = 0
 var offset = 0
 
-con debounce_once = 16
-con debounce_next = 8
+con DEBOUNCE_ONCE = 16
+con DEBOUNCE_NEXT = 8
 
 str i0[32]
 str i1[32]
@@ -34,9 +34,19 @@ con TYPE_DIR = 1
 con TYPE_APP = 2
 con TYPE_BMP = 3
 
+con PATH_DIR = 2
+
 str type_cache[LIST_SIZE]
 
 str seq_buffer[4]
+
+### Alias ###
+
+func stripe_add(source, text)
+ str.add(source, source, text)
+
+func button_repeat(state)
+ return state == 1 | (state >= DEBOUNCE_ONCE & (state - DEBOUNCE_ONCE) % DEBOUNCE_NEXT == 0)
 
 ### Init ###
 
@@ -50,22 +60,21 @@ func refresh()
 
   str path_temp[64] = ""
   if str.len(path) > 1
-   str.add(path_temp, path_temp, path)
-  str.add(path_temp, path_temp, "/")
-  str.add(path_temp, path_temp, list[i])
+   stripe_add(path_temp, path)
+  stripe_add(path_temp, "/")
+  stripe_add(path_temp, list[i])
 
   type_cache[i] = TYPE_OTHER
-  if filesystem.type(path_temp) == 2
+  var length = str.len(list[i])
+  if filesystem.type(path_temp) == PATH_DIR
    type_cache[i] = TYPE_DIR
-  else
-   var length = str.len(list[i])
-   if length >= 4
-    str extension[2]
-    str.sub(extension, list[i], length - 4, 4)
-    if str.differ(extension, ".app") == 0
-     type_cache[i] = TYPE_APP
-    if str.differ(extension, ".bmp") == 0
-     type_cache[i] = TYPE_BMP
+  elif length >= 4
+   str extension[2]
+   str.sub(extension, list[i], length - 4, 4)
+   if str.differ(extension, ".app") == 0
+    type_cache[i] = TYPE_APP
+   elif str.differ(extension, ".bmp") == 0
+    type_cache[i] = TYPE_BMP
   i = i + 1
 
 func init()
@@ -77,7 +86,7 @@ func init()
 ### Process ###
 
 func step()
- if seq_buffer[0] && 0x0000.FFFF
+ if seq_buffer[0] && 0xFFFF$
   seq_buffer[0] = seq_buffer[0] - 1$
  else
   seq_buffer[0] = seq_buffer[1]
@@ -85,7 +94,7 @@ func step()
   seq_buffer[2] = seq_buffer[3]
   seq_buffer[3] = 0
 
- if seq_buffer[0] && 0x0000.FFFF
+ if seq_buffer[0] && 0xFFFF$
   audio.tone(0, seq_buffer[0], 0.5)
  else
   audio.tone(0)
@@ -94,7 +103,7 @@ func step()
  var key_down = button(1)
 
  var select_prev = select
- select = select + (key_down == 1 || (key_down >= debounce_once && (key_down - debounce_once) % debounce_next == 0)) - (key_up == 1 || (key_up >= debounce_once && (key_up - debounce_once) % debounce_next == 0))
+ select = select + button_repeat(key_down) - button_repeat(key_up)
 
  if select != select_prev
   seq_buffer = 0x3C.0002, 0, 0, 0
@@ -117,12 +126,12 @@ func step()
   seq_buffer = 0x40.0002, 0x43.0002, 0, 0
   str path_temp[64] = ""
   if str.len(path) > 1
-   str.add(path_temp, path_temp, path) # TODO: str to str copy hack
-  str.add(path_temp, path_temp, "/")
-  str.add(path_temp, path_temp, list[select - offset])
+   stripe_add(path_temp, path)
+  stripe_add(path_temp, "/")
+  stripe_add(path_temp, list[select - offset])
 
-  if filesystem.type(path_temp) == 2
-   str.add(path, "", path_temp)
+  if filesystem.type(path_temp) == PATH_DIR
+   str.add(path, "", path_temp) # copy hack # TODO: have a str.duplicate(from, to) with clamp
    init()
   else
    var length = str.len(list[select - offset])
@@ -145,7 +154,7 @@ func step()
     i = i - 1
 
    if slash_last
-    str.len(path, slash_last) # FIXME: need to implement setter
+    str.len(path, slash_last)
    else
     path = "/"
 
