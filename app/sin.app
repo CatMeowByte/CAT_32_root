@@ -1,6 +1,7 @@
 # Sin Test
 
 use video
+use math
 
 con center_x = 60
 con center_y = 80
@@ -42,16 +43,16 @@ func draw()
  str num_buf[8]
 
  # degrees centered
- string.from_n(num_buf, angle * 360)
- text(60 - num_buf[0] * 2, 76, num_buf, 14, 0)
+ str.from_n(num_buf, angle * 360)
+ text(60 - str.len(num_buf) * 2, 76, num_buf, 14, 0)
 
  # sin
- string.from_n(num_buf, sin_val)
+ str.from_n(num_buf, sin_val)
  text(4, 123, "sin", 2, 0)
  text(20, 123, num_buf, 3, 0)
 
  # cos
- string.from_n(num_buf, cos_val)
+ str.from_n(num_buf, cos_val)
  text(4, 131, "cos", 9, 0)
  text(20, 131, num_buf, 10, 0)
 
@@ -64,11 +65,11 @@ func draw()
  rect(pointer_x - 1, pointer_y - 1, 3, 3, 12, 0)
 
  # atan2
- string.from_n(num_buf, atan2_val)
+ str.from_n(num_buf, atan2_val)
  text(4, 21, "atan2", 3, 0)
  text(28, 21, num_buf, 4, 0)
 
  # hypot
- string.from_n(num_buf, hypot_val)
+ str.from_n(num_buf, hypot_val)
  text(4, 30, "hypot", 7, 0)
  text(28, 30, num_buf, 6, 0)
