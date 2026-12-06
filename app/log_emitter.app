@@ -1,20 +1,10 @@
-# Error
-# Shows dismissable error popup
+# Error Emitter
+# Emits random log lines for overlay testing
 # version: 0.0.0a
 
 ### Variable ###
 
 use video
-
-con DISPLAY_WIDTH = 120
-con DISPLAY_HEIGHT = 160
-con POPUP_BORDER = 4 # 1 character for left and right side, 4 pixel on top and bottom side
-con POPUP_GAP = 4 # space between header and content and button
-con BUTTON_WIDTH = 32
-con BUTTON_HEIGHT = 8
-
-con LOG_OUTPUT_BASE = 11296$
-con LOG_ERROR_BASE = 12332$
 
 str text_output[12]
 text_output[0] = "boot finished"
@@ -102,195 +92,40 @@ text_fatal[11] = "process manager found the launch queue entry pointing at a str
 
 str text_group_error[5] = text_info, text_notify, text_warn, text_error, text_fatal
 
-str buffer[128] # length is a flag
-
 var rng = 0
-var log_output_pointer = memory.peek(11292$) # points to line start # increase each dismiss
-var log_error_pointer = memory.peek(12328$)
-
-var log_source = 0
-var log_color_primary = 13
-var log_color_secondary = 0
-
-str log_header[4]
-
-str raw[128]
-
-var log_process = 0$
-var log_severity = 0$
-var log_length = 0$
-
-### Utilities ###
-
-# circular buffer read line
-func log_read(destination, pointer, base)
- var address = str.address(destination)
- var count = 0$
- var cursor = pointer >> 16
- while ((memory.peek(base + cursor) && 255$) != 10$)
-  memory.copy(base + cursor, address + count, 1$)
-  cursor = (cursor + 1$) && 1023$
-  count = count + 1$
- str.len(destination, count << 16)
-
-func log_crop(source, display)
- var mark_end = 0
- var source_length = str.len(source)
-
- while mark_end < source_length & str.char(source, mark_end) != 32$
-  mark_end = mark_end + 1
-
- log_process = str.char(source, 0) - 48$
- log_severity = 0$
- if mark_end > 1
-  log_severity = str.char(source, 1) - 48$
-
- log_length = source_length
- str.sub(display, source, mark_end + 1, source_length - mark_end - 1)
-
- if log_source == 0
-  log_header = "OUTPUT"
-  log_color_primary = 13
-  log_color_secondary = 0
- elif log_severity == 0$
-  log_header = "INFORMATION"
-  log_color_primary = 10
-  log_color_secondary = 0
- elif log_severity == 1$
-  log_header = "NOTIFICATION"
-  log_color_primary = 12
-  log_color_secondary = 0
- elif log_severity == 2$
-  log_header = "WARNING"
-  log_color_primary = 4
-  log_color_secondary = 0
- elif log_severity == 4$
-  log_header = "ERROR"
-  log_color_primary = 2
-  log_color_secondary = 12
- else
-  log_header = "FATAL"
-  log_color_primary = 1
-  log_color_secondary = 12
+var tick = 0
 
 ### Step ###
 
-func log_check()
- var head = memory.peek(11284$)
- var distance = (head - log_output_pointer) % 1024
- if !str.len(buffer) & distance & distance < 1023
-  log_read(raw, log_output_pointer, LOG_OUTPUT_BASE)
-  log_source = 0
-  log_crop(raw, buffer)
-
- if !str.len(buffer)
-  var head = memory.peek(12320$)
-  var distance = (head - log_error_pointer) % 1024
-  if distance & distance < 1023
-   log_read(raw, log_error_pointer, LOG_ERROR_BASE)
-   log_source = 1
-   log_crop(raw, buffer)
-
 func step()
  rng = rng * 25173 + 13849
+ tick = tick + 1
 
- log_check()
-
- # simulate emit error
+ # simulate emit output
  if button(7) == 1
   var random_index = rng % str.cap(text_output)
   log.output(text_output[random_index])
 
+ # simulate emit error
  if button(6) == 1
   var kind = rng % 5
   var random_index = rng % str.cap(text_info)
   log.error(text_group_error[kind][random_index], (1 << kind) >> 1)
 
- # dismiss
- # TODO: prevent passthroguh
- if button(4) == -1 & str.len(buffer)
-  if log_source == 0
-   log_output_pointer = (log_output_pointer + log_length + 1) && 1023
-  else
-   log_error_pointer = (log_error_pointer + log_length + 1) && 1023
-  str.len(buffer, 0)
-
 ### Draw ###
 
-# draw seems not cleanly earsing because its still hasnt implemented as service yet so it run on process 0 below the input bar
-
-# draw text with word wrap
-func text_wrap(x, y, string, fg, bg:0, wrap:0)
- if wrap <= 0
-  text(x, y, string, fg, bg)
-  return
-
- str line[8]
- var line_start = 0
- var word_start = 0
-
- var pos = 0
- while pos <= str.len(string)
-  if pos == str.len(string) | str.char(string, pos) == 32$
-   if pos - line_start > wrap
-    str.sub(line, string, line_start, word_start - line_start)
-    text(x, y, line, fg, bg)
-    y = y + 8
-    line_start = word_start
-   word_start = pos + 1
-  pos = pos + 1
-
- str.sub(line, string, line_start, str.len(string) - line_start)
- text(x, y, line, fg, bg)
-
-func draw_popup()
- con CENTER_X = DISPLAY_WIDTH / 2
-
- var wrap_width = (DISPLAY_WIDTH / 4) - 2
- var line_total = ((str.len(buffer) + wrap_width - 1) / wrap_width) && -1
- var popup_height = (POPUP_BORDER * 2) + 8 + (POPUP_GAP * 2) + BUTTON_HEIGHT + (line_total * 8)
- var popup_y = (DISPLAY_HEIGHT - popup_height) / 2
- var button_y = popup_y + popup_height - POPUP_BORDER - BUTTON_HEIGHT
-
- # enable black
- alpha(0, 1)
-
- # popup
- rect(0, popup_y, DISPLAY_WIDTH, popup_height, log_color_primary)
- text(CENTER_X - ((str.len(log_header) * 4) / 2), popup_y + POPUP_BORDER, log_header, log_color_secondary, log_color_primary)
-
- # text
- text_wrap(POPUP_BORDER, popup_y + POPUP_BORDER + 8 + POPUP_GAP, buffer, log_color_secondary, log_color_primary, wrap_width)
- # text goes here and take this much space
- # rect(POPUP_BORDER, popup_y + POPUP_BORDER + 8 + POPUP_GAP, wrap_width * 4, line_total * 8, 0, 0)
-
- # use other color for alpha
- con LOG_COLOR_TRANSPARENT = 15
- alpha(LOG_COLOR_TRANSPARENT, 0)
-
- # button
- # prefer alternative method for dismiss
- var is_pressed = button(4) > 0
-
- rect(CENTER_X - (BUTTON_WIDTH / 2), button_y, BUTTON_WIDTH, BUTTON_HEIGHT, log_color_secondary, is_pressed)
- if is_pressed
-  text(CENTER_X - 4, button_y, "OK", log_color_primary, LOG_COLOR_TRANSPARENT)
- else
-  text(CENTER_X - 4, button_y, "OK", log_color_secondary, LOG_COLOR_TRANSPARENT)
-
-# FIXME: text() draw the escape too
-var spin = 0
-func draw_spinner()
- spin = (spin + 1) % 30
- var count = 0
-  while count <= spin
-   text(0 + (count * 4), 0, ">", 7)
-   count = count + 1
+con DISPLAY_WIDTH = 120
+con DISPLAY_HEIGHT = 160
 
 func draw()
- clear(5)
- draw_spinner()
-
- # show popup
- if str.len(buffer)
-  draw_popup()
+ var y = 0
+ while y < DISPLAY_HEIGHT
+  var x = 0
+  while x < DISPLAY_WIDTH
+   var wave_x = math.sin(x * 0.025 + tick * 0.01)
+   var wave_y = math.sin(y * 0.018 - tick * 0.008)
+   var ripple = math.sin((x + y) * 0.012 + tick * 0.004)
+   var color = ((wave_x + wave_y + ripple) * 2 + 8) && 15
+   pixel(x, y, color)
+   x = x + 1
+  y = y + 1

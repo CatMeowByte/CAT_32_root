@@ -6,6 +6,15 @@
 
 use video
 
+con DISPLAY_WIDTH = 120
+con DISPLAY_HEIGHT = 160
+con ITEM_HEIGHT = 14
+con HEADER_HEIGHT = 20
+con CHARACTER_WIDTH = 4
+con CHARACTER_HEIGHT = 8
+con PATH_LENGTH = (DISPLAY_WIDTH - 12) / CHARACTER_WIDTH
+con PATH_TAIL = PATH_LENGTH - 3
+
 str path[64] = "/"
 var count = 0
 var select = 0
@@ -27,7 +36,7 @@ str i9[32]
 
 str list = i0, i1, i2, i3, i4, i5, i6, i7, i8, i9
 
-con LIST_SIZE = 10
+con LIST_SIZE = (DISPLAY_HEIGHT - HEADER_HEIGHT) / ITEM_HEIGHT
 
 con TYPE_OTHER = 0
 con TYPE_DIR = 1
@@ -165,17 +174,17 @@ func step()
 func draw()
  clear(12)
 
- rect(0, 20, 120, 20, 15, 1)
- rect(4, 24, 112, 12, 13, 1)
+ rect(0, 0, DISPLAY_WIDTH, HEADER_HEIGHT, 15, 1)
+ rect(4, 4, DISPLAY_WIDTH - 8, CHARACTER_HEIGHT + 4, 13, 1)
 
- str path_display[8]
- str temp[7]
- if str.len(path) <= 27
+ str path_display[PATH_LENGTH]
+ str temp[PATH_TAIL]
+ if str.len(path) <= PATH_LENGTH
   str.add(path_display, "", path)
  else
-  str.sub(temp, path, str.len(path) - 24, 24)
+   str.sub(temp, path, str.len(path) - PATH_TAIL, PATH_TAIL)
   str.add(path_display, "...", temp)
- text(6, 26, path_display, 15, 0)
+ text(6, (HEADER_HEIGHT - CHARACTER_HEIGHT) / 2, path_display, 15, 0)
 
  var i = 0
  while i < LIST_SIZE
@@ -184,11 +193,11 @@ func draw()
    break
 
   var is_selected = index == select
-  var y = 40 + i * 10
+  var y = HEADER_HEIGHT + i * ITEM_HEIGHT
 
   var item_color = 15
   if is_selected
-   rect(0, y, 120, 10, 9, 1)
+    rect(0, y, DISPLAY_WIDTH, ITEM_HEIGHT, 9, 1)
    item_color = 12
 
   var icon_x = 8
@@ -203,8 +212,8 @@ func draw()
    icon_x = 8
    icon_y = 24
 
-  blit(icon_x, icon_y, 8, 8, 0, y + 1, 8, 8, 0)
-  text(10, y + 1, list[i], item_color, 0)
+  blit(icon_x, icon_y, CHARACTER_HEIGHT, CHARACTER_HEIGHT, 1, y + (ITEM_HEIGHT - CHARACTER_HEIGHT) / 2, CHARACTER_HEIGHT, CHARACTER_HEIGHT, 0)
+  text(12, y + (ITEM_HEIGHT - CHARACTER_HEIGHT) / 2, list[i], item_color, 0)
 
   i = i + 1
 
