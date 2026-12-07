@@ -18,6 +18,9 @@ con POPUP_GAP = 4 # space between header and content and button
 con POPUP_OUTPUT_BASE = 11296$
 con POPUP_ERROR_BASE = 12332$
 con POPUP_COLOR_TRANSPARENT = 15
+con POPUP_BUTTON_DISMISS = 11168$
+con POPUP_SOURCE_OUTPUT = 0
+con POPUP_SOURCE_ERROR = 1
 
 var button_is_home_held = 0
 var button_checker_flip = 0
@@ -36,6 +39,7 @@ str popup_header[4]
 var popup_process = 0$
 var popup_severity = 0$
 var popup_length = 0$
+var popup_button_previous = -1
 
 ### Button ###
 
@@ -87,7 +91,7 @@ func button_check()
  var button_context = button(6)
  var button_trigger = button(7)
 
- if button_primary > 1 & button_secondary > 1 & button_context > 1 & button_trigger > 1
+ if !str.len(popup_buffer) & button_primary > 1 & button_secondary > 1 & button_context > 1 & button_trigger > 1
   button_is_home_held = 1
 
  if button_is_home_held & button_primary <= 0 & button_secondary <= 0 & button_context <= 0 & button_trigger <= 0
@@ -108,6 +112,11 @@ func popup_read(popup_destination, popup_pointer, popup_base)
  str.len(popup_destination, popup_count << 16)
 
 func popup_crop(popup_source_text, popup_display)
+ con POPUP_SEVERITY_INFORMATION = 0$
+ con POPUP_SEVERITY_NOTIFICATION = 1$
+ con POPUP_SEVERITY_WARNING = 2$
+ con POPUP_SEVERITY_ERROR = 4$
+ con POPUP_SEVERITY_FATAL = 8$
  var popup_mark_end = 0
  var popup_source_length = str.len(popup_source_text)
 
@@ -115,44 +124,44 @@ func popup_crop(popup_source_text, popup_display)
   popup_mark_end = popup_mark_end + 1
 
  popup_process = str.char(popup_source_text, 0) - 48$
- popup_severity = 0$
+ popup_severity = POPUP_SEVERITY_INFORMATION
  if popup_mark_end > 1
   popup_severity = str.char(popup_source_text, 1) - 48$
 
  popup_length = popup_source_length
  str.sub(popup_display, popup_source_text, popup_mark_end + 1, popup_source_length - popup_mark_end - 1)
 
- if popup_source == 0
+ if popup_source == POPUP_SOURCE_OUTPUT
   popup_header = "OUTPUT"
   popup_color_primary = 13
   popup_color_secondary = 0
- elif popup_severity == 0$
-  popup_header = "INFORMATION"
-  popup_color_primary = 10
-  popup_color_secondary = 0
- elif popup_severity == 1$
-  popup_header = "NOTIFICATION"
-  popup_color_primary = 12
-  popup_color_secondary = 0
- elif popup_severity == 2$
-  popup_header = "WARNING"
-  popup_color_primary = 4
-  popup_color_secondary = 0
- elif popup_severity == 4$
-  popup_header = "ERROR"
-  popup_color_primary = 2
-  popup_color_secondary = 12
- else
+ elif popup_severity >= POPUP_SEVERITY_FATAL
   popup_header = "FATAL"
   popup_color_primary = 1
   popup_color_secondary = 12
+ elif popup_severity >= POPUP_SEVERITY_ERROR
+  popup_header = "ERROR"
+  popup_color_primary = 2
+  popup_color_secondary = 12
+ elif popup_severity >= POPUP_SEVERITY_WARNING
+  popup_header = "WARNING"
+  popup_color_primary = 4
+  popup_color_secondary = 0
+ elif popup_severity >= POPUP_SEVERITY_NOTIFICATION
+  popup_header = "NOTIFICATION"
+  popup_color_primary = 12
+  popup_color_secondary = 0
+ else
+  popup_header = "INFORMATION"
+  popup_color_primary = 10
+  popup_color_secondary = 0
 
 func popup_check()
  var popup_head = memory.peek(11284$)
  var popup_distance = (popup_head - popup_output_pointer) % 1024
  if !str.len(popup_buffer) & popup_distance & popup_distance < 1023
   popup_read(popup_buffer, popup_output_pointer, POPUP_OUTPUT_BASE)
-  popup_source = 0
+  popup_source = POPUP_SOURCE_OUTPUT
   popup_crop(popup_buffer, popup_buffer)
 
  if !str.len(popup_buffer)
@@ -160,18 +169,23 @@ func popup_check()
   var popup_distance = (popup_head - popup_error_pointer) % 1024
   if popup_distance & popup_distance < 1023
    popup_read(popup_buffer, popup_error_pointer, POPUP_ERROR_BASE)
-   popup_source = 1
+   popup_source = POPUP_SOURCE_ERROR
    popup_crop(popup_buffer, popup_buffer)
 
 func popup_dismiss()
- # dismiss
- # TODO: prevent passthroguh
- if button(4) == -1 & str.len(popup_buffer)
-  if popup_source == 0
-   popup_output_pointer = (popup_output_pointer + popup_length + 1) && 1023
-  else
-   popup_error_pointer = (popup_error_pointer + popup_length + 1) && 1023
-  str.len(popup_buffer, 0)
+ var popup_button_current = button(4)
+
+ if str.len(popup_buffer)
+  if popup_button_previous > 0 & popup_button_current <= 0
+   if popup_source == POPUP_SOURCE_OUTPUT
+    popup_output_pointer = (popup_output_pointer + popup_length + 1) && 1023
+   else
+    popup_error_pointer = (popup_error_pointer + popup_length + 1) && 1023
+   str.len(popup_buffer, 0)
+
+  memory.poke4(POPUP_BUTTON_DISMISS, 0)
+
+ popup_button_previous = popup_button_current
 
 # draw text with word wrap
 func popup_text_wrap(popup_x, popup_y, popup_text, popup_foreground, popup_background:0, popup_wrap:0)

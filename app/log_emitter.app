@@ -102,12 +102,12 @@ func step()
  tick = tick + 1
 
  # simulate emit output
- if button(7) == 1
+ if button(7) == -1
   var random_index = rng % str.cap(text_output)
   log.output(text_output[random_index])
 
  # simulate emit error
- if button(6) == 1
+ if button(6) == -1
   var kind = rng % 5
   var random_index = rng % str.cap(text_info)
   log.error(text_group_error[kind][random_index], (1 << kind) >> 1)
