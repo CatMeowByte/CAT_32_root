@@ -2,6 +2,11 @@
 # Show button press and dismissable popup. Toggleable by commenting the function in step() and draw()
 # version: 0.0.0a
 
+### Configuration ###
+
+con IS_SHOW_POPUP_OUTPUT = 0
+con IS_SHOW_POPUP_ERROR = 1
+
 ### Variable ###
 
 use video
@@ -22,13 +27,16 @@ con POPUP_BUTTON_DISMISS = 11168$
 con POPUP_SOURCE_OUTPUT = 0
 con POPUP_SOURCE_ERROR = 1
 
+# button
 var button_is_home_held = 0
 var button_checker_flip = 0
 
-str popup_buffer[128] # length is a flag
+# popup
+var popup_is_active = 0
+str popup_buffer[128]
 
-var popup_output_pointer = memory.peek(11292$) # points to line start # increase each dismiss
-var popup_error_pointer = memory.peek(12328$)
+var popup_output_pointer = memory.peek(POPUP_OUTPUT_BASE - 4$) # points to line start # increase each dismiss
+var popup_error_pointer = memory.peek(POPUP_ERROR_BASE - 4$)
 
 var popup_source = 0
 var popup_color_primary = 13
@@ -40,6 +48,7 @@ var popup_process = 0$
 var popup_severity = 0$
 var popup_length = 0$
 var popup_button_previous = -1
+var popup_is_button_pressed = 0
 
 ### Button ###
 
@@ -91,7 +100,7 @@ func button_check()
  var button_context = button(6)
  var button_trigger = button(7)
 
- if !str.len(popup_buffer) & button_primary > 1 & button_secondary > 1 & button_context > 1 & button_trigger > 1
+ if !popup_is_active & button_primary > 1 & button_secondary > 1 & button_context > 1 & button_trigger > 1
   button_is_home_held = 1
 
  if button_is_home_held & button_primary <= 0 & button_secondary <= 0 & button_context <= 0 & button_trigger <= 0
@@ -157,33 +166,59 @@ func popup_crop(popup_source_text, popup_display)
   popup_color_secondary = 0
 
 func popup_check()
- var popup_head = memory.peek(11284$)
- var popup_distance = (popup_head - popup_output_pointer) % 1024
- if !str.len(popup_buffer) & popup_distance & popup_distance < 1023
-  popup_read(popup_buffer, popup_output_pointer, POPUP_OUTPUT_BASE)
-  popup_source = POPUP_SOURCE_OUTPUT
-  popup_crop(popup_buffer, popup_buffer)
+ if popup_is_active
+  return
 
- if !str.len(popup_buffer)
-  var popup_head = memory.peek(12320$)
-  var popup_distance = (popup_head - popup_error_pointer) % 1024
+ var popup_head = 0
+ var popup_distance = 0
+ var popup_pointer = 0
+ var popup_base = 0
+
+ if IS_SHOW_POPUP_OUTPUT
+  popup_pointer = popup_output_pointer
+  popup_head = memory.peek(POPUP_OUTPUT_BASE - 12$)
+  popup_distance = (popup_head - popup_pointer) % 1024
   if popup_distance & popup_distance < 1023
-   popup_read(popup_buffer, popup_error_pointer, POPUP_ERROR_BASE)
+   popup_source = POPUP_SOURCE_OUTPUT
+   popup_base = POPUP_OUTPUT_BASE
+
+ if IS_SHOW_POPUP_ERROR & !popup_base
+  popup_pointer = popup_error_pointer
+  popup_head = memory.peek(POPUP_ERROR_BASE - 12$)
+  popup_distance = (popup_head - popup_pointer) % 1024
+  if popup_distance & popup_distance < 1023
    popup_source = POPUP_SOURCE_ERROR
-   popup_crop(popup_buffer, popup_buffer)
+   popup_base = POPUP_ERROR_BASE
+
+ if !popup_base
+  return
+
+ popup_read(popup_buffer, popup_pointer, popup_base)
+ popup_crop(popup_buffer, popup_buffer)
+
+ popup_is_active = 1
+ popup_is_button_pressed = 0
+ popup_button_previous = button(4)
 
 func popup_dismiss()
  var popup_button_current = button(4)
 
- if str.len(popup_buffer)
-  if popup_button_previous > 0 & popup_button_current <= 0
+ if popup_is_active
+  if popup_button_previous <= 0 & popup_button_current > 0
+   popup_is_button_pressed = 1
+
+  if popup_is_button_pressed & popup_button_current <= 0
    if popup_source == POPUP_SOURCE_OUTPUT
     popup_output_pointer = (popup_output_pointer + popup_length + 1) && 1023
    else
     popup_error_pointer = (popup_error_pointer + popup_length + 1) && 1023
    str.len(popup_buffer, 0)
+   popup_is_active = 0
+   popup_is_button_pressed = 0
 
   memory.poke4(POPUP_BUTTON_DISMISS, 0)
+ else
+  popup_is_button_pressed = 0
 
  popup_button_previous = popup_button_current
 
@@ -226,7 +261,7 @@ func popup_wrap_count(popup_text, popup_wrap)
  return popup_total
 
 func popup_draw()
- if !str.len(popup_buffer)
+ if !popup_is_active
   return
 
  var popup_wrap_width = (GENERIC_DISPLAY_WIDTH / 4) - 2
