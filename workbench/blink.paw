@@ -1,0 +1,15 @@
+# Blink
+# Cycle all color
+# version: 0.0.0freeze
+
+use video
+
+con COLOR_LIMIT = 16
+
+var color = 0
+
+func draw()
+ video.alpha(0, 1)
+ clear(color)
+
+ color = (color + 1) % COLOR_LIMIT
